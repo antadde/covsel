@@ -24,7 +24,7 @@ The *covsel* package requires a standard installation of R
 
 ``` r
 # --- Stable release ---
-remotes::install_github("antadde/covsel", ref = "v1.0.0", upgrade=FALSE)
+remotes::install_github("antadde/covsel", ref = "v1.1.1", upgrade=FALSE)
 
 # --- Development version ---
 remotes::install_github("antadde/covsel", upgrade=FALSE)
@@ -32,7 +32,7 @@ remotes::install_github("antadde/covsel", upgrade=FALSE)
 
 ### Package functionalities
 
-The current version of the *covsel* package (ver. 1.0) includes a set of
+The current version of the *covsel* package (ver. 1.1) includes a set of
 three functions. See function help files for additional details on input
 data, arguments, and examples.
 
@@ -157,7 +157,7 @@ dim(covdata_filter) # much less after
 
 Covariates selected after step A are used to fit models with embedded
 selection procedures using the `covsel.embed` function. Available
-algorithms in the current version of the *covsel* package (ver. 1.0)
+algorithms in the current version of the *covsel* package (ver. 1.1)
 are: GLM with elastic-net regularization, GAM with null-space
 penalization, and guided regularized RF. They can be used together
 (default), or individually by tuning the `algorithms` argument. For each
