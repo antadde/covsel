@@ -2,7 +2,7 @@
 % Please edit documentation in R/covsel.filter.R
 \name{covsel.filter}
 \alias{covsel.filter}
-\title{covsel.filter}
+\title{Collinearity filtering across covariate groups (Step A)}
 \usage{
 covsel.filter(
   covdata,
@@ -15,25 +15,71 @@ covsel.filter(
 )
 }
 \arguments{
-\item{covdata}{A data.frame containing continuous covariate values extracted at presence–absence ('pa') locations.}
+\item{covdata}{A data frame containing continuous covariate values
+extracted at presence-absence or presence-background locations.}
 
-\item{pa}{A numeric vector indicating species presences (1) and absences (0).}
+\item{pa}{A numeric vector indicating species presences (1) and
+absences or background observations (0), aligned with the rows of
+\code{covdata}.}
 
-\item{weights}{A numeric vector of weights corresponding to each value in 'pa' (same length as 'pa').}
+\item{weights}{An optional numeric vector of observation weights, of
+the same length as \code{pa}, used in the univariate GLMs.
+Correlations are calculated without these weights.}
 
-\item{force}{An optional character vector specifying the name(s) of covariate(s) to be forced into the final set.}
+\item{force}{An optional character vector specifying the names of
+covariates to retain during collinearity filtering, including
+covariates with fewer than ten distinct values. Use existing,
+distinct covariate names.}
 
-\item{corcut}{A numeric value specifying the correlation coefficient threshold used to identify collinearity.}
+\item{corcut}{The absolute Pearson correlation threshold used at the
+category and overall levels. Defaults to 0.7.}
 
-\item{variables}{A character vector of length equal to ncol(covdata) containing variable-level information.}
+\item{variables}{An optional character vector of length
+\code{ncol(covdata)} specifying the variable group of each
+covariate (e.g. forest cover at different spatial scales),
+aligned with the columns of \code{covdata}.}
 
-\item{categories}{A character vector of length equal to ncol(covdata) containing category-level information.}
+\item{categories}{An optional character vector of length
+\code{ncol(covdata)} specifying the category of each covariate
+(e.g. climatic, edaphic or topographic), aligned with the
+columns of \code{covdata}.}
 }
 \value{
-A data.frame containing the set of non-collinear candidate covariates.
+A data frame containing the retained covariates, with their original names,
+values, row order and row names.
 }
 \description{
-Apply the collinearity filtering algorithm at each target level (i=variable level; ii=category level; iii= all remainders)
+Apply collinearity filtering to a candidate set of covariates,
+optionally at the variable and/or category levels before overall
+filtering.
+}
+\details{
+The function applies \code{\link{covsel.filteralgo}} at up to
+three levels: within variable groups, within categories, and
+across all remaining covariates. The first two levels are
+optional and depend on whether \code{variables} and/or
+\code{categories} are supplied. Overall filtering is always
+performed.
+
+At the variable level, a fixed correlation threshold of zero
+is used to favour the selection of a single representative
+per variable group. Multiple covariates may nevertheless
+be retained if their pairwise correlations are exactly zero
+or if multiple covariates are forced.
+
+At the category and overall levels, the user-defined threshold
+\code{corcut} is applied. Absolute correlations equal to the
+threshold are allowed. Forced covariates may remain correlated
+with one another.
+
+When both \code{variables} and \code{categories} are supplied,
+covariates belonging to the same variable group should share
+the same category. The function assigns the category of the
+first member of each variable group to all covariates retained
+within that group.
+
+Original covariate names, including names containing dots,
+are preserved throughout the filtering procedure.
 }
 \examples{
 library(covsel)
@@ -44,6 +90,9 @@ covdata_filter<-covsel.filter(covdata,
                               variables=data_covsel$catvar$variable,
                               categories=data_covsel$catvar$category)
 dim(covdata_filter)
+}
+\seealso{
+\code{\link{covsel.filteralgo}}, \code{\link{covsel.embed}}
 }
 \author{
 Antoine Adde (antoine.adde@eawag.ch)

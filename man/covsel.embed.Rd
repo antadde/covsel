@@ -2,7 +2,7 @@
 % Please edit documentation in R/covsel.embed.R
 \name{covsel.embed}
 \alias{covsel.embed}
-\title{covsel.embed}
+\title{Model-specific embedded covariate selection (Step B)}
 \usage{
 covsel.embed(
   covdata,
@@ -17,34 +17,92 @@ covsel.embed(
 )
 }
 \arguments{
-\item{covdata}{A data.frame containing continuous covariate values extracted at presence–absence ('pa') locations.}
+\item{covdata}{A data frame containing continuous covariate values
+extracted at presence-absence or presence-background locations.
+Typically, these covariates have already undergone collinearity
+filtering.}
 
-\item{pa}{A numeric vector indicating species presences (1) and absences (0).}
+\item{pa}{A numeric vector indicating species presences (1) and
+absences or background observations (0), aligned with the rows of
+\code{covdata}.}
 
-\item{weights}{A numeric vector of weights corresponding to each value in 'pa' (same length as 'pa').}
+\item{weights}{An optional numeric vector of weights, of the same
+length as \code{pa}. See Details for algorithm-specific handling.}
 
-\item{force}{An optional character vector specifying the name(s) of covariate(s) to be forced into the final set.}
+\item{force}{An optional character vector specifying covariates to
+include in the final selection. Use existing, distinct names and do
+not request more forced covariates than the available selection
+size.}
 
-\item{algorithms}{A character vector specifying the algorithm(s) to be used for the embedding procedure (options: "glm", "gam", "rf").}
+\item{algorithms}{A character vector specifying the embedded selection
+algorithms: \code{"glm"}, \code{"gam"} and \code{"rf"}. By default,
+all three are used.}
 
-\item{ncov}{An integer specifying the target number of covariates to include in the final set.}
+\item{ncov}{The target number of covariates to retain. Defaults to the
+ceiling of the base-2 logarithm of the number of presences.}
 
-\item{maxncov}{An integer specifying the maximum number of covariates allowed in the final set.}
+\item{maxncov}{The maximum number of covariates to retain. Defaults to
+12.}
 
-\item{nthreads}{An integer specifying the number of cores to be used during parallel operations.}
+\item{nthreads}{The requested number of threads passed to the
+GAM fitting control settings. Defaults to half the number
+of detected CPU cores. GLM parallelisation is handled
+independently through the registered \code{foreach} backend.
+This argument does not affect RF fitting.}
 
-\item{seed}{An integer specifying the random seed for reproducibility.}
+\item{seed}{An integer specifying the random seed used internally.
+Defaults to 12345.}
 }
 \value{
 A list with three components:
-\enumerate{
-  \item \code{covdata}: A data.frame containing the covariates selected after the regularization, penalization, and ranking procedures.
-  \item \code{ranks_1}: A data.frame containing the individual ranks of all covariates for each target algorithm.
-  \item \code{ranks_2}: A data.frame containing the final average ranks of the selected covariates.
+\describe{
+  \item{\code{covdata}}{A data frame containing the selected covariates in final ranking order, preserving their original names, values, row order and row names.}
+  \item{\code{ranks_1}}{A data frame containing the covariates retained by each contributing algorithm, their algorithm-specific ranks and the algorithm identifiers.}
+  \item{\code{ranks_2}}{A data frame containing the final ranking of selected covariates. Covariates added during the final forced-selection step are marked as \code{"forced"}.}
 }
+If no algorithm retains any covariate, the function returns \code{NULL}, before the final forced-selection step.
 }
 \description{
-Covariate selection with model-specific embedding (Step-2)
+Select and rank candidate covariates using model-specific embedded
+selection techniques.
+}
+\details{
+Three embedded selection techniques are available:
+\itemize{
+  \item Generalized linear models with elastic-net regularization (GLM-EN).
+  \item Generalized additive models with null-space penalization (GAM-NP).
+  \item Guided regularized random forests (RF-GR).
+}
+
+Covariates retained by each algorithm are ranked by model-specific
+importance: the largest absolute regularized regression coefficient among
+the retained polynomial terms for GLM, the chi-square statistic for GAM, and
+the Mean Decrease Gini index for RF.
+
+GAM retains covariates with smooth-term p-values below 0.9,
+whereas RF retains covariates with a positive Mean Decrease
+Gini importance.
+
+The final ranking is based on sums of algorithm-specific ranks, with
+priority given to covariates retained by all algorithms that contribute to
+the ranking, followed by the remaining covariates. The target selection size
+is limited by \code{maxncov} and the number of available ranked covariates.
+In a successful selection, forced covariates not already selected replace
+covariates at the end of the truncated ranking.
+
+GLM and GAM use observation-level weights. The regularized RF uses class
+weights, assigning the minimum supplied weight to class 0 and the maximum
+supplied weight to class 1. The initial unregularized RF is fitted without
+these observation weights. When weights are not supplied, unit weights are
+used.
+
+The \code{seed} argument sets the seed for internal random number
+generation. Upon exit, including in the event of an error,
+the function restores the caller's RNG settings
+(\code{RNGkind()}) and previous random state
+(\code{.Random.seed}), including its initial absence.
+With R's Box-Muller normal generator, a cached normal
+variate may nevertheless be lost.
 }
 \examples{
 library(covsel)
@@ -52,6 +110,9 @@ covdata<-data_covfilter
 dim(covdata)
 covdata_embed<-covsel.embed(covdata, pa=data_covsel$pa, algorithms=c('glm','gam','rf'), seed=12345)
 dim(covdata_embed$covdata)
+}
+\seealso{
+\code{\link{covsel.filter}}, \code{\link{covsel.filteralgo}}
 }
 \author{
 Antoine Adde (antoine.adde@eawag.ch)

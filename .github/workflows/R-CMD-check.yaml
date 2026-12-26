@@ -1,0 +1,56 @@
+name: R CMD check
+
+on:
+  push:
+    branches: [main, master, maintenance]
+  pull_request:
+    branches: [main, master, maintenance]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: R CMD check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          needs: check
+          extra-packages: any::rcmdcheck
+      - name: Record R environment
+        shell: Rscript {0}
+        run: |
+          print(sessionInfo())
+          print(.libPaths())
+          pkgs <- c("data.table", "stringi", "RRF", "glmnet", "mgcv",
+                    "parallel", "testthat")
+          print(vapply(pkgs, function(p) as.character(packageVersion(p)), ""))
+      - name: Build and check
+        shell: Rscript {0}
+        run: |
+          rcmdcheck::rcmdcheck(".", args = "--no-manual",
+                              build_args = character(), check_dir = "check",
+                              error_on = "note")
+      - name: Preserve check logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r-check-${{ matrix.os }}
+          path: |
+            check/**/*.log
+            check/**/*.out
+            check/**/*.Rout
+            check/**/*.Rout.fail
+          if-no-files-found: warn

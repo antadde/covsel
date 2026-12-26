@@ -2,26 +2,57 @@
 % Please edit documentation in R/covsel.filteralgo.R
 \name{covsel.filteralgo}
 \alias{covsel.filteralgo}
-\title{covsel.filteralgo}
+\title{Collinearity filtering (Step A)}
 \usage{
 covsel.filteralgo(covdata, pa, weights = NULL, force = NULL, corcut = 0.7)
 }
 \arguments{
-\item{covdata}{A data.frame containing continuous covariate values extracted at presence–absence ('pa') locations.}
+\item{covdata}{A data frame containing continuous covariate values
+extracted at presence-absence or presence-background locations.}
 
-\item{pa}{A numeric vector indicating species presences (1) and absences (0).}
+\item{pa}{A numeric vector indicating species presences (1) and
+absences or background observations (0), aligned with the rows of
+\code{covdata}.}
 
-\item{weights}{A numeric vector of weights corresponding to each value in 'pa' (same length as 'pa').}
+\item{weights}{An optional numeric vector of observation weights, of
+the same length as \code{pa}, used in the univariate GLMs.
+Correlations are calculated without these weights.}
 
-\item{force}{An optional character vector specifying the name(s) of covariate(s) to be forced into the final set.}
+\item{force}{An optional character vector specifying the names of
+covariates to retain during collinearity filtering. Use existing,
+distinct covariate names.}
 
-\item{corcut}{A numeric value specifying the correlation coefficient threshold used to identify collinearity.}
+\item{corcut}{The absolute Pearson correlation threshold used to
+identify collinear covariate pairs. Defaults to 0.7.}
 }
 \value{
-A data.frame containing the set of non-collinear candidate covariates.
+A data frame containing the retained covariates, with their original names,
+values, row order and row names.
 }
 \description{
-Collinearity filtering algorithm
+Reduce the dimensionality of a candidate covariate set by removing
+less informative covariates among collinear pairs.
+}
+\details{
+A single input covariate is returned unchanged. When multiple candidate
+covariates are supplied, non-forced covariates with fewer than ten distinct
+values are removed before collinearity filtering. Forced covariates are
+exempt from this screening.
+
+Non-forced covariates whose absolute Pearson correlation with a forced
+covariate exceeds \code{corcut} are removed. Forced covariates may remain
+correlated with one another.
+
+When ranking is needed, the remaining non-forced covariates
+are ranked in ascending order of the smaller of the two
+polynomial-term p-values from a univariate binomial GLM
+with a second-degree polynomial.
+
+Covariates are then retained iteratively in ranking order,
+removing candidates whose absolute Pearson correlation with
+a retained covariate exceeds \code{corcut}. Correlations equal
+to the threshold remain eligible. If only valid forced
+covariates remain, they are returned as a data frame.
 }
 \examples{
 library(covsel)
@@ -29,6 +60,9 @@ covdata<-data_covsel$env_vars
 dim(covdata)
 covdata_filter<-covsel.filteralgo(covdata, pa=data_covsel$pa)
 dim(covdata_filter)
+}
+\seealso{
+\code{\link{covsel.filter}}, \code{\link{covsel.embed}}
 }
 \author{
 Antoine Adde (antoine.adde@eawag.ch)

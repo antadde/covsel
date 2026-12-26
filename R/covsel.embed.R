@@ -1,23 +1,84 @@
-#' covsel.embed
+#' Model-specific embedded covariate selection (Step B)
 #'
-#' Covariate selection with model-specific embedding (Step-2)
+#' Select and rank candidate covariates using model-specific embedded
+#' selection techniques.
 #'
-#' @param covdata A data.frame containing continuous covariate values extracted at presence–absence ('pa') locations.
-#' @param pa A numeric vector indicating species presences (1) and absences (0).
-#' @param weights A numeric vector of weights corresponding to each value in 'pa' (same length as 'pa').
-#' @param force An optional character vector specifying the name(s) of covariate(s) to be forced into the final set.
-#' @param algorithms A character vector specifying the algorithm(s) to be used for the embedding procedure (options: "glm", "gam", "rf").
-#' @param ncov An integer specifying the target number of covariates to include in the final set.
-#' @param maxncov An integer specifying the maximum number of covariates allowed in the final set.
-#' @param nthreads An integer specifying the number of cores to be used during parallel operations.
-#' @param seed An integer specifying the random seed for reproducibility.
+#' @param covdata A data frame containing continuous covariate values
+#'   extracted at presence-absence or presence-background locations.
+#'   Typically, these covariates have already undergone collinearity
+#'   filtering.
+#' @param pa A numeric vector indicating species presences (1) and
+#'   absences or background observations (0), aligned with the rows of
+#'   \code{covdata}.
+#' @param weights An optional numeric vector of weights, of the same
+#'   length as \code{pa}. See Details for algorithm-specific handling.
+#' @param force An optional character vector specifying covariates to
+#'   include in the final selection. Use existing, distinct names and do
+#'   not request more forced covariates than the available selection
+#'   size.
+#' @param algorithms A character vector specifying the embedded selection
+#'   algorithms: \code{"glm"}, \code{"gam"} and \code{"rf"}. By default,
+#'   all three are used.
+#' @param ncov The target number of covariates to retain. Defaults to the
+#'   ceiling of the base-2 logarithm of the number of presences.
+#' @param maxncov The maximum number of covariates to retain. Defaults to
+#'   12.
+#' @param nthreads The requested number of threads passed to the
+#'   GAM fitting control settings. Defaults to half the number
+#'   of detected CPU cores. GLM parallelisation is handled
+#'   independently through the registered \code{foreach} backend.
+#'   This argument does not affect RF fitting.
+#' @param seed An integer specifying the random seed used internally.
+#'   Defaults to 12345.
 #'
 #' @return A list with three components:
-#' \enumerate{
-#'   \item \code{covdata}: A data.frame containing the covariates selected after the regularization, penalization, and ranking procedures.
-#'   \item \code{ranks_1}: A data.frame containing the individual ranks of all covariates for each target algorithm.
-#'   \item \code{ranks_2}: A data.frame containing the final average ranks of the selected covariates.
+#' \describe{
+#'   \item{\code{covdata}}{A data frame containing the selected covariates in final ranking order, preserving their original names, values, row order and row names.}
+#'   \item{\code{ranks_1}}{A data frame containing the covariates retained by each contributing algorithm, their algorithm-specific ranks and the algorithm identifiers.}
+#'   \item{\code{ranks_2}}{A data frame containing the final ranking of selected covariates. Covariates added during the final forced-selection step are marked as \code{"forced"}.}
 #' }
+#' If no algorithm retains any covariate, the function returns \code{NULL}, before the final forced-selection step.
+#'
+#' @details
+#' Three embedded selection techniques are available:
+#' \itemize{
+#'   \item Generalized linear models with elastic-net regularization (GLM-EN).
+#'   \item Generalized additive models with null-space penalization (GAM-NP).
+#'   \item Guided regularized random forests (RF-GR).
+#' }
+#'
+#' Covariates retained by each algorithm are ranked by model-specific
+#' importance: the largest absolute regularized regression coefficient among
+#' the retained polynomial terms for GLM, the chi-square statistic for GAM, and
+#' the Mean Decrease Gini index for RF.
+#'
+#' GAM retains covariates with smooth-term p-values below 0.9,
+#' whereas RF retains covariates with a positive Mean Decrease
+#' Gini importance.
+#'
+#' The final ranking is based on sums of algorithm-specific ranks, with
+#' priority given to covariates retained by all algorithms that contribute to
+#' the ranking, followed by the remaining covariates. The target selection size
+#' is limited by \code{maxncov} and the number of available ranked covariates.
+#' In a successful selection, forced covariates not already selected replace
+#' covariates at the end of the truncated ranking.
+#'
+#' GLM and GAM use observation-level weights. The regularized RF uses class
+#' weights, assigning the minimum supplied weight to class 0 and the maximum
+#' supplied weight to class 1. The initial unregularized RF is fitted without
+#' these observation weights. When weights are not supplied, unit weights are
+#' used.
+#'
+#' The \code{seed} argument sets the seed for internal random number
+#' generation. Upon exit, including in the event of an error,
+#' the function restores the caller's RNG settings
+#' (\code{RNGkind()}) and previous random state
+#' (\code{.Random.seed}), including its initial absence.
+#' With R's Box-Muller normal generator, a cached normal
+#' variate may nevertheless be lost.
+#'
+#' @seealso \code{\link{covsel.filter}}, \code{\link{covsel.filteralgo}}
+#'
 #' @author Antoine Adde (antoine.adde@eawag.ch)
 #' @examples
 #' library(covsel)
@@ -29,7 +90,22 @@
 
 covsel.embed <- function(covdata, pa, weights=NULL, force=NULL, algorithms=c('glm','gam','rf'), ncov=ceiling(log2(length(which(pa==1)))), maxncov=12, nthreads=detectCores()/2, seed=12345){
 
-# global reproducibility seed
+# Restore the caller's RNG configuration and seed on every exit.
+caller.kind <- RNGkind()
+caller.has.seed <- exists(".Random.seed", envir=.GlobalEnv, inherits=FALSE)
+if(caller.has.seed) caller.seed <- get(".Random.seed", envir=.GlobalEnv, inherits=FALSE)
+on.exit({
+  # Reapply only kinds that changed. Reapplying an unchanged legacy
+  # sampler can emit a warning and interrupt seed restoration.
+  kinds.to.restore <- as.list(caller.kind)
+  kinds.to.restore[caller.kind == RNGkind()] <- list(NULL)
+  do.call(RNGkind, kinds.to.restore)
+  if(caller.has.seed) {
+    assign(".Random.seed", caller.seed, envir=.GlobalEnv)
+  } else if(exists(".Random.seed", envir=.GlobalEnv, inherits=FALSE)) {
+    rm(".Random.seed", envir=.GlobalEnv)
+  }
+}, add=TRUE)
 RNGkind("L'Ecuyer-CMRG")
 set.seed(seed)
   
@@ -86,7 +162,7 @@ form<-as.formula(paste0("pa ~ " ,paste(paste0("s(",names(covdata),",bs='cr')"),c
 } else {
 form<-as.formula(paste0("pa ~ " ,paste(paste0("s(",names(covdata),",bs='cr')"),collapse=" + ")))
 }
-mdl.gam <- suppressWarnings(mgcv::bam(form, data=cbind(covdata, as.factor(pa)), weights=weights, family="binomial", method="fREML", select=TRUE, discrete=TRUE, control=list(nthreads=nthreads)))
+mdl.gam <- suppressWarnings(bam(form, data=cbind(covdata, as.factor(pa)), weights=weights, family="binomial", method="fREML", select=TRUE, discrete=TRUE, control=list(nthreads=nthreads)))
 t<-try(summary(mdl.gam), TRUE)
 if(class(t)=="try-error"){
 if(is.character(force)){
@@ -96,7 +172,7 @@ form<-as.formula(paste0("pa ~ " ,paste(paste0("s(",names(covdata)[names(covdata)
 form<-as.formula(paste0("pa ~ " ,paste(paste0("s(",names(covdata),",bs='ts')"),collapse=" + ")))
 }
 }
-mdl.gam <- suppressWarnings(mgcv::bam(form, data=cbind(covdata, as.factor(pa)), weights=weights, family="binomial", method="fREML", select=TRUE, discrete=TRUE, control=list(nthreads=nthreads)))
+mdl.gam <- suppressWarnings(bam(form, data=cbind(covdata, as.factor(pa)), weights=weights, family="binomial", method="fREML", select=TRUE, discrete=TRUE, control=list(nthreads=nthreads)))
 }
 # Extract results
 gam.beta<-data.frame(covariate=names(mdl.gam$model)[! names(mdl.gam$model) %in% c('(weights)', 'pa')], summary(mdl.gam)$s.table, row.names = NULL)
@@ -170,7 +246,7 @@ ranks_2[c(nrow(ranks_2)-nrow(toforce)+1):c(nrow(ranks_2)),]<-toforce
 }
 ranks_2<-ranks_2[,c("covariate", "rank.f")]
 # subset covariate set
-covdata<-covdata[sub('.*\\.', '', unlist(ranks_2["covariate"]))]
+covdata<-covdata[ranks_2$covariate]
 
 # Return results
 return(list(covdata=covdata, ranks_1=ranks_1, ranks_2=ranks_2))

@@ -1,4 +1,3 @@
-context("covsel.filter")
 library(covsel)
 
 # Run example from covsel #

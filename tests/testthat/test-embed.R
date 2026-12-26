@@ -1,4 +1,3 @@
-context("covsel.embed")
 library(covsel)
 
 # Run example from covsel #

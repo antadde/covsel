@@ -1,9 +1,7 @@
 ^.*\.Rproj$
 ^\.Rproj\.user$
 ^LICENSE\.md$
-^codecov\.yml$
 ^\.github$
-^appveyor\.yml$
-^.travis\.yml$
+^check$
 
 

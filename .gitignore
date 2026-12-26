@@ -2,4 +2,7 @@
 .Rhistory
 .RData
 .Ruserdata
-inst/doc
+/*.Rcheck/
+/covsel_*.tar.gz
+/covsel_*.zip
+/check/

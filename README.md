@@ -1,30 +1,29 @@
-
-<!-- README.md is generated from README.Rmd. Please edit that file -->
-[![AppVeyor build status](https://ci.appveyor.com/api/projects/status/github/N-SDM/covsel?branch=main&svg=true)](https://ci.appveyor.com/project/N-SDM/covsel)
-[![codecov](https://codecov.io/gh/antadde/covsel/graph/badge.svg?token=GPMD9MS454)](https://codecov.io/gh/antadde/covsel)
+[![R CMD check](https://github.com/antadde/covsel/actions/workflows/R-CMD-check.yaml/badge.svg?branch=main)](https://github.com/antadde/covsel/actions/workflows/R-CMD-check.yaml)
 [![DOI](https://img.shields.io/badge/DOI-10.1016/j.ecoinf.2023.102080-blue.svg)](https://doi.org/10.1016/j.ecoinf.2023.102080)
 <!-- badges: end -->
-  
+
 # covsel
 
-The *covsel* R package is a ready-to-use, automated, covariate selection
-tool for species distribution modelling. It implements and streamlines
-the two steps of our novel “embedded” covariate selection procedure that
-combines (Step A) a collinearity-filtering algorithm and (Step B) three
-model-specific embedded regularization techniques, including generalized
-linear model with elastic net regularization, generalized additive model
-with null-space penalization, and guided regularized random forest. More
-details can be found in the companion paper by Adde et al. (2023)
+The *covsel* R package provides an automated covariate selection procedure
+for species distribution modelling. It combines two complementary steps:
+(Step A) collinearity filtering and (Step B) model-specific embedded
+covariate selection.
+
+Three embedded selection techniques are available: generalized linear
+models with elastic-net regularization (GLM-EN), generalized additive
+models with null-space penalization (GAM-NP), and guided regularized
+random forests (RF-GR).
+
+The procedure is described in the companion paper by Adde et al. (2023)
 (<https://doi.org/10.1016/j.ecoinf.2023.102080>).
 
 ### Installation
 
-The *covsel* package requires a standard installation of R
-(version≥4.0.0). You can install *covsel* from GitHub:
+You can install *covsel* from GitHub using the *remotes* package:
 
 ``` r
 # --- Stable release ---
-remotes::install_github("antadde/covsel", ref = "v1.1.1", upgrade=FALSE)
+remotes::install_github("antadde/covsel", ref = "v1.1.2", upgrade=FALSE)
 
 # --- Development version ---
 remotes::install_github("antadde/covsel", upgrade=FALSE)
@@ -32,28 +31,32 @@ remotes::install_github("antadde/covsel", upgrade=FALSE)
 
 ### Package functionalities
 
-The current version of the *covsel* package (ver. 1.1) includes a set of
-three functions. See function help files for additional details on input
-data, arguments, and examples.
+The *covsel* package provides three functions. See the R help pages for
+details on inputs, arguments and examples.
 
-| Function name         | Function description                                                                                                                                     |
-|-----------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `covsel.filteralgo()` | Collinearity filtering (Step A)                                                                                                                          |
-| `covsel.embed()`      | Model-specific embedding (Step B)                                                                                                                        |
-| `covsel.filter()`     | Wrapper function applying the collinearity filtering algorithm at each target level(s) (e.g. i: variable level; ii: category level; iii: all remainders) |
+| Function | Description |
+|---|---|
+| `covsel.filteralgo()` | Collinearity filtering of a candidate covariate set (Step A) |
+| `covsel.filter()` | Collinearity filtering across covariate groups (Step A) |
+| `covsel.embed()` | Model-specific embedded covariate selection (Step B) |
+
+See [NEWS.md](NEWS.md) for changes in version 1.1.2.
 
 # Example
 
 ### Introduction
 
-This example illustrates the functionalities of the *covsel* package.
-The goal is to model the habitat suitability of the alpine marmot
-(*Marmota marmota*) in Switzerland, starting with a suite of 75
-candidate covariates derived from 8 main categories (bioclimatic, land
-use and cover, edaphic, hydrologic, human population, transportation,
-vegetation, and topographic). Our aim is to reduce the dimensionality of
-the covariate set and select the top 12 covariates that will be used in
+This example illustrates the two-step selection procedure for modelling
+the habitat suitability of the alpine marmot (*Marmota marmota*) in
+Switzerland. We start with 75 candidate covariates from eight categories
+(bioclimatic, land use and cover, edaphic, hydrologic, human population,
+transportation, vegetation, and topographic). Our aim is to reduce the
+dimensionality of the covariate set and select up to 12 covariates for
 the final model.
+
+The console outputs below were verified on Linux with covsel 1.1.2
+and R 4.5.0. They illustrate the workflow; numerical rankings may vary
+with the R environment and dependency versions.
 
 ``` r
 library(covsel)
@@ -61,23 +64,25 @@ library(covsel)
 
 ### Load data
 
-The *data_covsel* dataset attached to the *covsel* package contains a
-`list` of three objects: (i) `data_covsel$pa` a numeric vector of
-presences ‘1’ and absences ‘0’, (ii) `data_covsel$env_vars` a data frame
-containing covariate data extracted at `pa` locations, and (iii)
-`data_covsel$catvar` a two columns look-up data frame
-`data_covsel$catvar$variable` and `data_covsel$catvar$category`, the
-variable-level names and category-level names of each covariate,
-respectively. Information on variable- and category-level covariate
-names will be useful for applying the collinearity filtering algorithm
-in a stratified way (e.g.: variable level first, then category level,
-then all remainders).
+The packaged dataset `data_covsel` is a list of three objects:
+
+- `data_covsel$pa`: a numeric vector indicating presences (1) and
+  background observations (0).
+- `data_covsel$env_vars`: a data frame containing environmental covariate
+  values extracted at these locations.
+- `data_covsel$catvar`: a two-column data frame containing the variable
+  (`variable`) and category (`category`) labels for each covariate, in the
+  same order as the columns of `env_vars`.
+
+These metadata allow collinearity filtering to be applied first within
+variable groups, then within categories, and finally across all remaining
+covariates.
 
 ``` r
-table(data_covsel$pa) # 3,609 presences and 10,000 background absences
+table(data_covsel$pa) # 3,609 presences and 10,000 background observations
 #> 
 #>     0     1 
-#> 10000  3609
+#> 10000  3609 
 dim(data_covsel$env_vars) # 75 candidate environmental covariates extracted at pa locations
 #> [1] 13609    75
 ```
@@ -85,37 +90,43 @@ dim(data_covsel$env_vars) # 75 candidate environmental covariates extracted at p
 ### Covariate selection
 
 The selection procedure is made of two main steps: (Step A)
-“Collinearity filtering”, and (Step B) “Model-specific embedding”.
+“Collinearity filtering”, and (Step B) “Model-specific embedded covariate selection”.
 
 #### Step A: Collinearity filtering
 
-In Step A, we reduce the dimensionality of the candidate covariate set
-by eliminating the less informative covariates among collinear pairs.
-This is done by iteratively reducing a correlation matrix in which the
-covariates are ordered based on univariate GLM p-values. Collinear
-covariate pairs are identified using the Pearson correlation coefficient
-\|r\| threshold corcut, with corcut \> 0.70 as default value. For
-maximizing the diversity of selected covariates, the filtering step can
-be sequentially applied at three levels: (i) the variable (e.g.,
-selecting the best covariate for the “proportion of forest” variable
-calculated in 100-m, 500-m, or 1-km radii), (ii) the category (e.g.:
-within the “bioclimatic”, “edaphic”, or “hydrologic” categories), and
-(iii) using all remainders.
+In Step A, the dimensionality of the candidate covariate set is reduced by
+removing less informative covariates among collinear pairs. When multiple
+candidates are supplied, non-forced covariates with fewer than ten
+distinct values are screened out. Covariates are ranked according to
+the smaller of the two polynomial-term p-values in univariate binomial
+GLMs with second-degree polynomials.
 
-In this example, will run the collinearity filtering algorithm (i) first
-directly on the whole set of candidate covariates, (ii) then in a
-sequential way (variable level first, then category level, then all
-remainders).
+The correlation matrix is then reduced iteratively in ranking order.
+Covariate pairs are considered collinear when their absolute Pearson
+correlation exceeds the threshold specified by `corcut` (default: 0.7).
+Correlations equal to the threshold remain eligible. The optional
+`weights` argument supplies observation weights to the GLMs, not to the
+correlation calculation. The `force` argument specifies covariates to
+retain during filtering; forced covariates may remain correlated with
+one another.
 
-##### directly on the whole set
+To promote the diversity of selected covariates, collinearity filtering can be applied at up to three levels:
 
-For running the collinearity filtering algorithm on the whole candidate
-covariate set, we directly use the `covsel.filteralgo` function. Here we
-are using the default `corcut` value \|r\| \< 0.70 for identifying
-collinear pairs. It is possible to assign weights to each element in the
-`pa` vector and the argument `force` can be used to specify a character
-vector indicating the name(s) of the covariate(s) to be forced in the
-final set. See help(`covsel.filteralgo`) for details.
+1. Variable level (e.g. forest cover calculated within 100-m, 500-m and
+   1-km radii).
+2. Category level (e.g. bioclimatic, edaphic or hydrologic covariates).
+3. Overall level (across all remaining covariates).
+
+Filtering at the variable and category levels is optional, whereas overall filtering is always performed. At the variable level, a fixed correlation threshold of zero is used to favour the selection of a single representative per variable group. Multiple covariates may nevertheless be retained if their pairwise correlations are exactly zero or if multiple covariates are forced.
+
+In this example, we first apply filtering directly to the whole
+candidate set, then apply hierarchical filtering.
+
+##### Direct filtering
+
+Use `covsel.filteralgo()` to filter the whole candidate covariate set
+with the default threshold of 0.7. See `help(covsel.filteralgo)` for
+details on weights and forced covariates.
 
 ``` r
 covdata<-data_covsel$env_vars
@@ -129,15 +140,14 @@ dim(covdata_filter) # much less after
 #> [1] 13609    45
 ```
 
-##### in a sequential way
+##### Hierarchical filtering
 
-For running the collinearity filtering algorithm in a sequential way
-(e.g.: variable level first, then category level, then all remainders),
-we will use the wrapper function `covsel.filter`. In addition to the
-arguments described for `covsel.filteralgo`, this function requires
-information on the variable-level or/and category-level covariate names.
-These can be provided as character vectors to the arguments `variables`
-and `categories`, respectively.
+Use `covsel.filter()` for hierarchical filtering. Supply the optional
+`variables` and `categories` character vectors in the same order as the
+columns of `covdata`. When both are supplied, covariates belonging to the
+same variable group should share the same category. The category of the
+first member of each group is carried forward for each retained
+covariate.
 
 ``` r
 covdata<-data_covsel$env_vars
@@ -153,31 +163,46 @@ dim(covdata_filter) # much less after
 #> [1] 13609    37
 ```
 
-#### Step B: Model-specific embedding
+#### Step B: Model-specific embedded covariate selection
 
-Covariates selected after step A are used to fit models with embedded
-selection procedures using the `covsel.embed` function. Available
-algorithms in the current version of the *covsel* package (ver. 1.1)
-are: GLM with elastic-net regularization, GAM with null-space
-penalization, and guided regularized RF. They can be used together
-(default), or individually by tuning the `algorithms` argument. For each
-algorithm, the n covariates retained after regularization are ranked
-from 1 (“best”) to n (“worst”). The algorithm-specific ranking is done
-based on the absolute value of the regularized regression coefficients
-for GLM, the chi-square statistic for GAM, and the Mean Decrease Gini
-index for RF, all to be maximized. The final overall ranking is obtained
-by ordering the sum of the three ranks for each covariate, starting with
-the covariates that were commonly selected by all the algorithms, and
-then adding the remaining. The top ncov covariates are selected as the
-final modelling set, with `ncov` and `maxncov` being user-specifiable
-arguments with default values round(log2(number of occurrences)) and 12,
-respectively. See help(`covsel.embed`) for details on other optional
-arguments (i.e. `weights`, `force`, `nthreads`, etc.).
+In Step B, covariates retained after collinearity filtering are used to
+fit models with embedded covariate selection techniques through the
+`covsel.embed()` function.
+
+Three algorithms are available: GLM with elastic-net regularization
+(GLM-EN), GAM with null-space penalization (GAM-NP), and guided
+regularized random forests (RF-GR). They can be used together (default)
+or individually through the `algorithms` argument.
+
+For each algorithm, retained covariates are ranked according to their
+model-specific importance: the largest absolute regularized regression
+coefficient among retained polynomial terms for GLM, the chi-square
+statistic for GAM, and the Mean Decrease Gini index for RF.
+
+The final ranking is based on the sum of algorithm-specific ranks,
+giving priority to covariates retained by all algorithms that contribute
+to the ranking, followed by the remaining covariates.
+
+The top `ncov` covariates are retained, subject to `maxncov` and the number
+of available ranked covariates. By default, `ncov` is the ceiling of the
+base-2 logarithm of the number of presences, and `maxncov` is set to 12.
+The optional `force` argument can be used to request inclusion of named
+covariates within the selected set. If none of the algorithms retains
+any covariate, the function returns `NULL` before that final forced
+selection.
+
+See `help(covsel.embed)` for details on algorithm-specific weighting,
+forcing, GAM fitting threads, the returned rankings and RNG state
+restoration.
+
+To illustrate Step B using a fixed input, we use the prefiltered
+`data_covfilter` dataset distributed with the package. This is not the
+`covdata_filter` object generated by the preceding example.
 
 ``` r
 covdata<-data_covfilter
 pa<-data_covsel$pa
-dim(covdata) # 37 candidates before embedding
+dim(covdata) # 37 candidates before embedded covariate selection
 #> [1] 13609    37
 covdata_embed<-covsel.embed(covdata=covdata,
                             pa=pa,
@@ -188,34 +213,36 @@ covdata_embed<-covsel.embed(covdata=covdata,
                             seed=12345)  # default value
 ```
 
-Here we are! Below is the list of the top 12 covariates retained for
-modelling the habitat suitability of the alpine marmot (*Marmota
-marmota*) in Switzerland.
+The output below shows the top 12 covariates retained for
+modelling the habitat suitability of the alpine marmot in Switzerland.
+The selected data frame and the ranking table use the original covariate
+names.
 
 ``` r
 dim(covdata_embed$covdata) # data.frame with the top 12 retained for the final modelling set
 #> [1] 13609    12
 print(covdata_embed$ranks_2) # ranking table
-#>                                              covariate rank.f
-#> 1                      ch_bioclim_chclim25_pixel_bio11      1
-#> 9               ch_transport_tlm3d_pixel_dist2road_all      2
-#> 6     ch_lulc_geostat2_present_pixel_2013_2018_cl1_100      3
-#> 4                       ch_bioclim_chclim25_pixel_bio4      4
-#> 7   ch_lulc_geostat65_present_pixel_2013_2018_cl46_100      5
-#> 8                  ch_topo_alti3d2016_pixel_slope_mean      6
-#> 5                      ch_edaphic_eivdescombes_pixel_w      7
-#> 2                      ch_bioclim_chclim25_pixel_bio13      8
-#> 3                       ch_bioclim_chclim25_pixel_bio3      9
-#> 71    ch_lulc_geostat2_present_pixel_2013_2018_cl2_100     10
-#> 14  ch_lulc_geostat65_present_pixel_2013_2018_cl37_100     11
-#> 110                    ch_bioclim_chclim25_pixel_bio15     12
+#>                                             covariate rank.f
+#> 1                     ch_bioclim_chclim25_pixel_bio11      1
+#> 9              ch_transport_tlm3d_pixel_dist2road_all      2
+#> 6    ch_lulc_geostat2_present_pixel_2013_2018_cl1_100      3
+#> 3                      ch_bioclim_chclim25_pixel_bio4      4
+#> 8                 ch_topo_alti3d2016_pixel_slope_mean      5
+#> 7  ch_lulc_geostat65_present_pixel_2013_2018_cl46_100      6
+#> 5                     ch_edaphic_eivdescombes_pixel_w      7
+#> 2                     ch_bioclim_chclim25_pixel_bio15      8
+#> 4                     ch_edaphic_eivdescombes_pixel_f      9
+#> 71   ch_lulc_geostat2_present_pixel_2013_2018_cl2_100     10
+#> 14 ch_lulc_geostat65_present_pixel_2013_2018_cl37_100     11
+#> 16 ch_lulc_geostat65_present_pixel_2013_2018_cl42_100     12
 ```
 
 # Contributing
 
-If you have a suggestion that would make *covsel* better, please fork
-the repository and create a pull request. You can also simply open an
-issue with the tag “enhancement”. Thanks!
+If you encounter a problem or have a suggestion for improving *covsel*,
+please open an issue in the repository. For bug reports, include a
+minimal reproducible example and the package and R versions when possible.
+Pull requests are also welcome. Thanks!
 
 # Citation
 
@@ -224,6 +251,8 @@ To cite *covsel* or acknowledge its use, cite the package as follows:
 Adde et al. 2023. Too many candidates:
 embedded covariate selection procedure for species distribution
 modelling with the covsel R package. Ecological Informatics. <https://doi.org/10.1016/j.ecoinf.2023.102080>.
+
+For reproducibility, please also report the version of covsel used in your analysis.
 
 # Contact
 
